@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>數位永續 薪在嘉義 - 廠商面試管理系統</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Noto Sans TC', sans-serif; }
+  body { background-color: #121132; color: #FFFFFF; min-height: 100vh; }
+  
+  .form-container { 
+    background: linear-gradient(135deg, rgba(31, 29, 83, 0.95) 0%, rgba(76, 35, 124, 0.85) 100%); 
+    border-radius: 24px; 
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); 
+    border: 2px solid #28C4FF; 
+  }
+  .submit-btn { 
+    background: linear-gradient(135deg, #AC3FFF, #6A1BCB); 
+    border-radius: 12px; 
+    color: #FFFFFF; 
+    font-weight: 700; 
+  }
+  select, input[type="password"] { 
+    background-color: rgba(31, 29, 83, 0.9) !important; 
+    border: 2px solid #A48DCD !important; 
+    color: #FFFFFF !important; 
+  }
+  select option { background-color: #1F1D53; color: #FFFFFF; }
+  .hidden { display: none !important; }
+  .spinner { border: 4px solid rgba(255, 255, 255, 0.3); border-radius: 50%; border-top-color: #28C4FF; width: 2.25rem; height: 2.25rem; animation: spin 1s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .modal-backdrop {
+    background-color: rgba(10, 9, 28, 0.85);
+    backdrop-filter: blur(5px);
+  }
+  /* 卡片樣式 1：等候中 (高亮白底) */
+  .candidate-card-pending {
+    background-color: #FFFFFF;
+    color: #0F172A;
+    border: 2px solid #38BDF8;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  }
+  .candidate-card-pending:hover, .candidate-card-pending:active {
+    border-color: #FACC15;
+    transform: translateY(-2px);
+  }
+  /* 卡片樣式 2：面試中 (淺橘底) */
+  .candidate-card-interviewing {
+    background-color: #FFF7ED;
+    color: #9A3412;
+    border: 2px solid #FB923C;
+    box-shadow: 0 0 12px rgba(251, 146, 60, 0.35);
+  }
+  /* 卡片樣式 3：已完成面試 (灰底靜音狀態) */
+  .candidate-card-completed {
+    background-color: #E2E8F0;
+    color: #475569;
+    border: 2px solid #94A3B8;
+    opacity: 0.9;
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+<!-- ==================== 1. 廠商身分驗證登入畫面 ==================== -->
+<div id="loginSection" class="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-12">
+  <div class="form-container p-6 sm:p-10 md:p-12 max-w-xl w-full text-center space-y-6">
+    <div class="space-y-2 border-b border-purple-400/20 pb-5">
+      <div class="text-lg sm:text-xl font-bold text-cyan-300 tracking-wider">數位永續 薪在嘉義</div>
+      <div class="text-2xl sm:text-3xl font-extrabold text-white tracking-wide">嘉義就業中心</div>
+      <div class="text-2xl sm:text-3xl font-black text-amber-300 pt-1">廠商面試管理系統</div>
+    </div>
+    <div id="authBox" class="space-y-5 pt-2">
+      <div class="text-left space-y-2">
+        <div class="flex items-center justify-between">
+          <label for="companySelect" class="text-lg font-bold text-purple-200 block">請選擇公司名稱</label>
+          <button type="button" onclick="loadCompanyList(0)" class="text-xs sm:text-sm text-cyan-300 hover:text-amber-300 underline font-bold transition">
+            🔄 重新載入清單
+          </button>
+        </div>
+        <select id="companySelect" class="w-full px-4 py-3 text-lg font-bold rounded-xl border-2 border-cyan-400 focus:outline-none focus:border-amber-300 transition">
+          <option value="" disabled selected>載入廠商清單中...</option>
+        </select>
+      </div>
+      <div class="text-left space-y-2">
+        <label for="pinInput" class="text-lg font-bold text-purple-200 block">請輸入 8 位數密碼</label>
+        <input 
+          type="password" 
+          id="pinInput" 
+          maxlength="8" 
+          placeholder="請輸入 8 位數密碼" 
+          onkeypress="handleKeyPress(event)"
+          class="w-full text-center text-2xl tracking-widest py-3 font-bold rounded-xl border-2 border-cyan-400 focus:outline-none focus:border-amber-300 transition">
+      </div>
+      <button onclick="submitPinAuth()" id="loginBtn" class="submit-btn w-full py-4 text-xl font-bold shadow-xl hover:opacity-95 transition mt-3">
+        進入面試管理清單
+      </button>
+    </div>
+    <div id="loadingBox" class="hidden py-8 space-y-4">
+      <span class="spinner"></span>
+      <p id="loadingStatusText" class="text-xl font-bold text-cyan-300">正在驗證密碼並載入面試名單...</p>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 2. 廠商專屬面試名單主畫面 ==================== -->
+<div id="appSection" class="hidden flex-1 flex flex-col p-3 sm:p-6 lg:p-8 max-w-4xl mx-auto w-full">
+  
+  <!-- 頂部資訊列 -->
+  <div class="bg-slate-900/95 border-2 border-cyan-400 rounded-2xl p-4 sm:p-5 shadow-2xl mb-4 space-y-3">
+    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span id="candidateCountBadge" class="text-xs sm:text-sm font-bold text-cyan-300 bg-slate-800 px-2 py-0.5 rounded border border-cyan-400/30">應徵總數：0 人</span>
+        </div>
+        <h1 id="currentCompanyName" class="text-xl sm:text-2xl font-black text-white tracking-wide">--</h1>
+      </div>
+      
+      <!-- 右上角功能按鈕群：一鍵下載所有履歷表 + 登出 -->
+      <div class="flex items-center gap-2 self-end sm:self-start flex-shrink-0">
+        <button 
+          onclick="downloadAllResumesHtml()" 
+          id="downloadAllBtn"
+          class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 font-bold rounded-lg text-white transition text-xs sm:text-sm shadow-md flex items-center gap-1.5 whitespace-nowrap">
+          <span>📥 一鍵下載所有履歷表</span>
+        </button>
+        <button onclick="logout()" class="px-3.5 py-1.5 bg-red-600/90 hover:bg-red-500 font-bold rounded-lg text-white transition text-xs sm:text-sm shadow whitespace-nowrap">
+          登出
+        </button>
+      </div>
+    </div>
+    
+    <div class="flex items-center justify-between text-xs sm:text-sm text-cyan-200 font-medium pt-2 border-t border-slate-800 flex-wrap gap-2">
+      <span id="syncNotice">💡 每 4 秒自動同步進度。</span>
+      <div class="flex items-center gap-3">
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-orange-500 rounded-full inline-block"></span> 橘色為他人面試中</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-slate-400 rounded-full inline-block"></span> 灰底為已面試</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 卡片式求職者清單 -->
+  <div id="candidateCardsContainer" class="space-y-3 pb-8"></div>
+</div>
+
+<!-- ==================== 3. 完整網頁履歷檢視與回填 Modal ==================== -->
+<div id="resumeModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+  <div class="bg-slate-900 border-2 border-cyan-400 rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-white my-auto">
+    
+    <!-- Modal 頂部標題列 -->
+    <div class="bg-gradient-to-r from-purple-900 to-indigo-900 px-5 py-4 flex items-center justify-between border-b border-cyan-400/40">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl sm:text-3xl font-black text-amber-300 tracking-wide" id="modalCandidateName">求職者姓名</span>
+        <span class="text-sm sm:text-base bg-cyan-600 px-3 py-1 rounded-full font-bold shadow-sm" id="modalJobTitle">應徵職務</span>
+      </div>
+      <button onclick="handleCloseClick()" class="text-gray-300 hover:text-amber-400 text-4xl font-black leading-none p-1 transition" title="關閉履歷">&times;</button>
+    </div>
+
+    <!-- Modal 內部資料主體 -->
+    <div class="p-4 sm:p-6 space-y-6 overflow-y-auto flex-1 text-slate-100" id="modalResumeBody">
+      
+      <!-- 📋 基本資料區塊 -->
+      <div class="bg-slate-800/95 rounded-xl p-4 sm:p-6 border border-purple-400/40 space-y-4">
+        <h3 class="text-lg sm:text-xl font-black text-cyan-300 border-b border-slate-700 pb-2">📋 基本資料</h3>
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-base sm:text-lg">
+          <div>
+            <span class="text-gray-300 font-medium">身分證末3碼：</span>
+            <span id="m_idNo" class="font-extrabold text-amber-300 font-mono text-xl sm:text-2xl">--</span>
+          </div>
+          <div>
+            <span class="text-gray-300 font-medium">生理性別：</span>
+            <span id="m_gender" class="font-extrabold text-cyan-300 text-lg sm:text-xl">--</span>
+          </div>
+          <div>
+            <span class="text-gray-300 font-medium">出生日期：</span>
+            <span id="m_birthday" class="font-bold text-white">--</span>
+          </div>
+          <div>
+            <span class="text-gray-300 font-medium">聯絡電話：</span>
+            <span id="m_phone" class="font-bold text-white">--</span>
+          </div>
+          <div class="col-span-1 sm:col-span-2">
+            <span class="text-gray-300 font-medium">電子信箱：</span>
+            <span id="m_email" class="font-bold text-white break-all">--</span>
+          </div>
+          <div class="col-span-1 sm:col-span-2">
+            <span class="text-gray-300 font-medium">通訊地址：</span>
+            <span id="m_address" class="font-bold text-white leading-relaxed">--</span>
+          </div>
+        </div>
+
+        <div id="dynamicFieldsContainer" class="pt-3 border-t border-slate-700/80 space-y-4"></div>
+      </div>
+
+      <!-- 📝 廠商面試評核回填區塊 -->
+      <div class="bg-indigo-950/90 rounded-xl p-4 sm:p-6 border-2 border-amber-300 space-y-4 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 border-b border-indigo-800 pb-2.5">
+          <h3 class="text-lg sm:text-xl font-black text-amber-300">📝 廠商面試紀錄填寫</h3>
+          <span class="text-sm text-amber-200 font-bold">⚠️ 錄取結果為必選項目</span>
+        </div>
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <label class="flex items-center gap-3.5 bg-slate-900/90 p-4 rounded-xl border-2 border-green-500/60 hover:border-green-400 cursor-pointer transition select-none">
+            <input 
+              type="checkbox" 
+              id="modalIsAccepted" 
+              onchange="handleDecisionChange('accept')" 
+              class="w-6 h-6 text-green-500 rounded focus:ring-2 focus:ring-green-400 cursor-pointer">
+            <span class="text-base sm:text-lg font-black text-green-300">
+              ⭐ 擬錄取此求職者
+            </span>
+          </label>
+          <label class="flex items-center gap-3.5 bg-slate-900/90 p-4 rounded-xl border-2 border-rose-500/60 hover:border-rose-400 cursor-pointer transition select-none">
+            <input 
+              type="checkbox" 
+              id="modalIsRejected" 
+              onchange="handleDecisionChange('reject')" 
+              class="w-6 h-6 text-rose-500 rounded focus:ring-2 focus:ring-rose-400 cursor-pointer">
+            <span class="text-base sm:text-lg font-black text-rose-300">
+              ❌ 不錄取
+            </span>
+          </label>
+        </div>
+
+        <div class="space-y-2 pt-1">
+          <label for="modalInterviewNotes" class="text-base sm:text-lg font-bold text-purple-200 block">
+            面試紀錄：
+          </label>
+          <textarea 
+            id="modalInterviewNotes" 
+            rows="3" 
+            placeholder="請輸入面試情形、專業能力評估、期望待遇協商等紀錄..." 
+            class="w-full bg-slate-900 border-2 border-purple-400/60 rounded-xl p-3.5 text-white font-medium focus:outline-none focus:border-amber-300 transition text-base leading-relaxed"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal 底部按鈕列 -->
+    <div class="bg-slate-950 px-5 py-4 flex items-center justify-end border-t border-slate-800">
+      <button onclick="submitEvaluation()" id="saveEvalBtn" class="w-full sm:w-auto px-10 py-3 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black rounded-xl text-base sm:text-lg shadow-xl transition">
+        儲存面試資料
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ⚠️ 請填入您的「廠商面試管理系統」Apps Script Web App 部署網址
+const SCRIPT_API_URL = 'https://script.google.com/macros/s/AKfycbwuNc5T5c-3uEFBpSiYSFDhqpT4pLFRrrCz3F2D9X_LfnEX3yINW8uclAv9npdFEpULgw/exec';
+let currentCompany = '';
+let currentPin = '';
+let currentCandidates = [];
+let activeCandidate = null;
+let pollTimer = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadCompanyList(0);
+});
+
+/**
+ * 統一 fetch API 請求核心
+ */
+async function callApi(paramsObj, timeoutMs = 10000) {
+  const url = new URL(SCRIPT_API_URL);
+  for (const [key, val] of Object.entries(paramsObj)) {
+    url.searchParams.append(key, val);
+  }
+  url.searchParams.append('_t', Date.now());
+
+  const controller = new AbortController();
+  const timerId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal
+    });
+    clearTimeout(timerId);
+    if (!response.ok) {
+      throw new Error(`HTTP 錯誤碼: ${response.status}`);
+    }
+    return await response.json();
+  } catch (err) {
+    clearTimeout(timerId);
+    throw err;
+  }
+}
+
+/**
+ * 1. 載入廠商清單
+ */
+async function loadCompanyList(retryCount = 0) {
+  const selectElem = document.getElementById('companySelect');
+  selectElem.innerHTML = `<option value="" disabled selected>${retryCount > 0 ? `連線較慢，自動重試中 (${retryCount}/3)...` : '載入廠商清單中...'}</option>`;
+
+  try {
+    const res = await callApi({ action: 'getCompanyList' }, 8000);
+
+    if (res && res.success && Array.isArray(res.companyList)) {
+      selectElem.innerHTML = '<option value="" disabled selected>-- 請選擇公司名稱 --</option>';
+      res.companyList.forEach(compName => {
+        const option = document.createElement('option');
+        option.value = compName;
+        option.textContent = compName;
+        selectElem.appendChild(option);
+      });
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const companyParam = urlParams.get('company') ? decodeURIComponent(urlParams.get('company')).trim() : '';
+      if (companyParam) {
+        for (let i = 0; i < selectElem.options.length; i++) {
+          if (selectElem.options[i].value.includes(companyParam) || companyParam.includes(selectElem.options[i].value)) {
+            selectElem.selectedIndex = i;
+            break;
+          }
+        }
+      }
+    } else {
+      throw new Error(res.message || '清單格式異常');
+    }
+  } catch (err) {
+    if (retryCount < 3) {
+      setTimeout(() => loadCompanyList(retryCount + 1), 1500);
+    } else {
+      selectElem.innerHTML = '<option value="" disabled selected>⚠️ 載入失敗，請點右上角「重新載入清單」</option>';
+    }
+  }
+}
+
+function handleKeyPress(event) {
+  if (event.key === 'Enter' || event.keyCode === 13) {
+    event.preventDefault();
+    submitPinAuth();
+  }
+}
+
+/**
+ * 2. 廠商驗證登入
+ */
+async function submitPinAuth() {
+  const selectElem = document.getElementById('companySelect');
+  const selectedCompany = selectElem.value;
+  const pinInput = document.getElementById('pinInput').value.trim();
+
+  if (!selectedCompany || pinInput.length !== 8) {
+    alert('請選擇公司並輸入完整的 8 位數密碼！');
+    return;
+  }
+
+  const authBox = document.getElementById('authBox');
+  const loadingBox = document.getElementById('loadingBox');
+  authBox.classList.add('hidden');
+  loadingBox.classList.remove('hidden');
+
+  try {
+    const res = await callApi({
+      action: 'loginAndFetchList',
+      company: selectedCompany,
+      pin: pinInput
+    }, 12000);
+
+    if (res && res.success) {
+      currentCompany = selectedCompany;
+      currentPin = pinInput;
+      currentCandidates = res.candidates || [];
+      
+      document.getElementById('loginSection').classList.add('hidden');
+      document.getElementById('appSection').classList.remove('hidden');
+      document.getElementById('currentCompanyName').textContent = currentCompany;
+      renderCandidateCards();
+      startPolling();
+    } else {
+      alert((res && res.message) || '🔒 密碼錯誤！請輸入貴公司專屬的 8 位數密碼。');
+      authBox.classList.remove('hidden');
+      loadingBox.classList.add('hidden');
+    }
+  } catch (err) {
+    alert('連線逾時或網路不穩，請確認網路狀態後再試一次！');
+    authBox.classList.remove('hidden');
+    loadingBox.classList.add('hidden');
+  }
+}
+
+/**
+ * 3. 自動背景輪詢同步進度
+ */
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    if (!activeCandidate && currentCompany && currentPin) {
+      try {
+        const res = await callApi({
+          action: 'loginAndFetchList',
+          company: currentCompany,
+          pin: currentPin
+        }, 8000);
+
+        if (res && res.success && !activeCandidate) {
+          currentCandidates = res.candidates || [];
+          renderCandidateCards();
+        }
+      } catch (err) {
+        // 靜默忽略
+      }
+    }
+  }, 4000);
+}
+
+/**
+ * HTML 安全跳脫輔助函式
+ */
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * 🌟 一鍵下載所有履歷表 (產生與系統畫面一致的卡片式履歷彙整網頁，支援離線閱覽與一鍵存PDF)
+ */
+async function downloadAllResumesHtml() {
+  if (!currentCompany || !currentPin) return;
+  if (currentCandidates.length === 0) {
+    alert('目前尚無應徵者資料可供下載！');
+    return;
+  }
+
+  const btn = document.getElementById('downloadAllBtn');
+  const originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner !w-3.5 !h-3.5 border-2"></span> <span>正在打包履歷...</span>';
+
+  try {
+    const res = await callApi({
+      action: 'getAllResumesForCompany',
+      company: currentCompany,
+      pin: currentPin
+    }, 20000);
+
+    if (!res || !res.success || !Array.isArray(res.data)) {
+      throw new Error((res && res.message) || '讀取履歷資料失敗');
+    }
+
+    if (res.data.length === 0) {
+      alert('目前查無履歷資料可匯出！');
+      return;
+    }
+
+    const today = new Date();
+    const dateDisplay = `${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}`;
+    const dateFileStr = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
+
+    // 組合每一位求職者的履歷卡片 HTML
+    const cardsHtml = res.data.map((item) => {
+      const id3Digits = item.idNo && item.idNo.length >= 3
+        ? item.idNo.substring(item.idNo.length - 3)
+        : (item.idNo || '--');
+      const gender = getGenderById(item.idNo);
+      const rocBirth = formatRocDate(item.birthday);
+
+      // 動態欄位區塊 (最高學歷、學校、科系、經歷、駕照、電腦、語文等)
+      let dynamicHtml = '';
+      if (item.extraFields) {
+        for (const [key, val] of Object.entries(item.extraFields)) {
+          if (val) {
+            dynamicHtml += `
+              <div class="field-group">
+                <div class="field-label">【${escapeHtml(key)}】</div>
+                <div class="field-box">${escapeHtml(val)}</div>
+              </div>
+            `;
+          }
+        }
+      }
+
+      // 面試結果徽章樣式
+      let decisionBadgeHtml = '';
+      if (item.decision === '擬錄取') {
+        decisionBadgeHtml = `<span class="decision-badge badge-accept">⭐ 擬錄取此求職者</span>`;
+      } else if (item.decision === '不錄取') {
+        decisionBadgeHtml = `<span class="decision-badge badge-reject">❌ 不錄取</span>`;
+      } else {
+        decisionBadgeHtml = `<span class="decision-badge badge-pending">⏳ 尚未面試</span>`;
+      }
+
+      const notesDisplay = item.notes ? escapeHtml(item.notes) : '（無填寫面試評語）';
+
+      return `
+        <div class="resume-card">
+          <!-- 頂部紫靛色標題列 -->
+          <div class="card-header">
+            <div class="header-left">
+              <span class="cand-name">${escapeHtml(item.name)}</span>
+              <span class="job-badge">${escapeHtml(item.jobTitle)}</span>
+            </div>
+            <div class="header-seq">#${item.seq}</div>
+          </div>
+
+          <!-- 卡片主體 -->
+          <div class="card-body">
+            <!-- 📋 基本資料區塊 -->
+            <div class="section-box">
+              <div class="section-title">📋 基本資料</div>
+              <div class="info-grid">
+                <div class="info-item"><span class="lbl">身分證末3碼：</span><span class="val-id">${escapeHtml(id3Digits)}</span></div>
+                <div class="info-item"><span class="lbl">生理性別：</span><span class="val-gender">${escapeHtml(gender)}</span></div>
+                <div class="info-item"><span class="lbl">出生日期：</span><span class="val">${escapeHtml(rocBirth)}</span></div>
+                <div class="info-item"><span class="lbl">聯絡電話：</span><span class="val">${escapeHtml(item.phone || '--')}</span></div>
+                <div class="info-item full"><span class="lbl">電子信箱：</span><span class="val">${escapeHtml(item.email || '--')}</span></div>
+                <div class="info-item full"><span class="lbl">通訊地址：</span><span class="val">${escapeHtml(item.address || '--')}</span></div>
+              </div>
+
+              ${dynamicHtml ? `<div class="dynamic-section">${dynamicHtml}</div>` : ''}
+            </div>
+
+            <!-- 📝 廠商面試紀錄區塊 -->
+            <div class="eval-box">
+              <div class="eval-header">
+                <span class="eval-title">📝 廠商面試紀錄</span>
+                ${decisionBadgeHtml}
+              </div>
+              <div class="eval-notes-label">面試紀錄：</div>
+              <div class="eval-notes-content">${notesDisplay}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('\n');
+
+    // 組裝完整的獨立 HTML 文件
+    const fullHtml = `<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escapeHtml(currentCompany)} - 面試履歷彙整表</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif; }
+  body {
+    background-color: #121132;
+    color: #F8FAFC;
+    padding: 24px 16px 48px;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .container { max-width: 820px; margin: 0 auto; }
+
+  /* 頂部操作工具列 */
+  .toolbar {
+    background: #0F172A;
+    border: 2px solid #22D3EE;
+    border-radius: 16px;
+    padding: 18px 22px;
+    margin-bottom: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+  }
+  .toolbar-info h1 { font-size: 20px; font-weight: 900; color: #FFFFFF; margin-bottom: 4px; }
+  .toolbar-info p { font-size: 13px; color: #67E8F9; font-weight: 700; }
+  .toolbar-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    padding: 9px 16px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    border: none;
+    transition: opacity 0.2s;
+  }
+  .btn:hover { opacity: 0.9; }
+  .btn-print { background: linear-gradient(135deg, #FBBF24, #F59E0B); color: #0F172A; }
+  .btn-theme { background: #334155; color: #FFFFFF; border: 1px solid #64748B; }
+
+  /* 履歷卡片主體 (完全對應系統介面設計) */
+  .resume-card {
+    background-color: #0F172A;
+    border: 2px solid #22D3EE;
+    border-radius: 18px;
+    overflow: hidden;
+    margin-bottom: 28px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .card-header {
+    background: linear-gradient(90deg, #581C87 0%, #312E81 100%);
+    padding: 16px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(34, 211, 238, 0.4);
+  }
+  .header-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .cand-name { font-size: 26px; font-weight: 900; color: #FCD34D; letter-spacing: 0.04em; }
+  .job-badge {
+    background-color: #0891B2;
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 4px 14px;
+    border-radius: 999px;
+  }
+  .header-seq { font-size: 14px; font-weight: 800; color: #CBD5E1; background: rgba(15, 23, 42, 0.5); padding: 4px 10px; border-radius: 8px; }
+
+  .card-body { padding: 20px; display: flex; flex-direction: column; gap: 18px; }
+
+  /* 📋 基本資料區塊 */
+  .section-box {
+    background-color: rgba(30, 41, 59, 0.95);
+    border: 1px solid rgba(192, 132, 252, 0.4);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .section-title {
+    font-size: 18px;
+    font-weight: 900;
+    color: #67E8F9;
+    border-bottom: 1px solid #334155;
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+  }
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px 16px;
+    font-size: 16px;
+  }
+  .info-item.full { grid-column: span 2; }
+  .lbl { color: #CBD5E1; font-weight: 500; }
+  .val { color: #FFFFFF; font-weight: 700; }
+  .val-id { color: #FCD34D; font-weight: 900; font-family: monospace; font-size: 20px; }
+  .val-gender { color: #67E8F9; font-weight: 900; font-size: 18px; }
+
+  /* 動態經歷欄位 */
+  .dynamic-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(51, 65, 85, 0.8);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .field-label {
+    color: #FCD34D;
+    font-size: 16px;
+    font-weight: 800;
+    margin-bottom: 6px;
+  }
+  .field-box {
+    background-color: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(51, 65, 85, 0.7);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: #F1F5F9;
+    font-size: 16px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+
+  /* 📝 廠商面試紀錄區塊 */
+  .eval-box {
+    background-color: rgba(30, 27, 75, 0.92);
+    border: 2px solid #FCD34D;
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .eval-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-bottom: 1px solid #3730A3;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  .eval-title { font-size: 18px; font-weight: 900; color: #FCD34D; }
+  .decision-badge {
+    padding: 5px 14px;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 900;
+  }
+  .badge-accept { background-color: rgba(20, 83, 45, 0.9); color: #86EFAC; border: 1.5px solid #22C55E; }
+  .badge-reject { background-color: rgba(136, 19, 55, 0.9); color: #FDA4AF; border: 1.5px solid #F43F5E; }
+  .badge-pending { background-color: rgba(51, 65, 85, 0.9); color: #CBD5E1; border: 1.5px solid #94A3B8; }
+
+  .eval-notes-label { font-size: 15px; font-weight: 700; color: #E9D5FF; margin-bottom: 6px; }
+  .eval-notes-content {
+    background-color: #0F172A;
+    border: 1.5px solid rgba(192, 132, 252, 0.5);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: #FFFFFF;
+    font-size: 16px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+
+  /* 省墨白底模式 (供辦公室印表機列印切換) */
+  body.light-mode { background-color: #F1F5F9; color: #0F172A; }
+  body.light-mode .resume-card { background-color: #FFFFFF; border-color: #0284C7; box-shadow: none; }
+  body.light-mode .section-box { background-color: #F8FAFC; border-color: #CBD5E1; }
+  body.light-mode .section-title { color: #0369A1; border-bottom-color: #CBD5E1; }
+  body.light-mode .lbl { color: #475569; }
+  body.light-mode .val { color: #0F172A; }
+  body.light-mode .val-id { color: #B45309; }
+  body.light-mode .val-gender { color: #0369A1; }
+  body.light-mode .field-label { color: #B45309; }
+  body.light-mode .field-box { background-color: #FFFFFF; border-color: #CBD5E1; color: #1E293B; }
+  body.light-mode .eval-box { background-color: #FFFBEB; border-color: #D97706; }
+  body.light-mode .eval-header { border-bottom-color: #FDE68A; }
+  body.light-mode .eval-title { color: #B45309; }
+  body.light-mode .eval-notes-label { color: #78350F; }
+  body.light-mode .eval-notes-content { background-color: #FFFFFF; border-color: #FCD34D; color: #0F172A; }
+
+  @media (max-width: 600px) {
+    .info-grid { grid-template-columns: 1fr; }
+    .info-item.full { grid-column: span 1; }
+  }
+  @media print {
+    body { padding: 0; }
+    .no-print { display: none !important; }
+    .resume-card {
+      margin-bottom: 0;
+      page-break-after: always;
+      break-after: page;
+    }
+    .resume-card:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="toolbar no-print">
+      <div class="toolbar-info">
+        <h1>${escapeHtml(currentCompany)} － 應徵者履歷與面試紀錄彙整</h1>
+        <p>匯出日期：${dateDisplay} ｜ 共計 ${res.data.length} 位應徵者（列印時自動一人一頁）</p>
+      </div>
+      <div class="toolbar-actions">
+        <button class="btn btn-theme" onclick="document.body.classList.toggle('light-mode')">🌓 切換省墨白底模式</button>
+        <button class="btn btn-print" onclick="window.print()">🖨️ 列印 / 另存 PDF</button>
+      </div>
+    </div>
+
+    ${cardsHtml}
+  </div>
+</body>
+</html>`;
+
+    // 觸發瀏覽器下載 .html 檔案
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeCompanyName = currentCompany.replace(/[\\/:*?"<>|]/g, '_');
+    link.href = downloadUrl;
+    link.download = `${safeCompanyName}_面試履歷彙整_${dateFileStr}.html`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(downloadUrl);
+
+  } catch (err) {
+    alert('❌ 下載失敗：' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
+}
+
+/**
+ * 渲染卡片
+ */
+function renderCandidateCards() {
+  const container = document.getElementById('candidateCardsContainer');
+  container.innerHTML = '';
+  document.getElementById('candidateCountBadge').textContent = `應徵總數：${currentCandidates.length} 人`;
+  if (currentCandidates.length === 0) {
+    container.innerHTML = `
+      <div class="bg-slate-900/80 border border-slate-700 rounded-2xl py-12 text-center text-gray-400 font-bold">
+        目前尚無預約或報到的求職者名單
+      </div>
+    `;
+    return;
+  }
+
+  currentCandidates.forEach((cand) => {
+    const rawNotes = (cand.interviewNotes || '').trim();
+    const rawDecision = (cand.rawDecision || '').trim();
+    
+    const isCompleted = cand.isAccepted || rawDecision === '不錄取' || (rawNotes !== '' && rawNotes !== '面試中');
+    const isInterviewing = !isCompleted && rawNotes === '面試中';
+    
+    const id3Digits = cand.idNo && cand.idNo.length >= 3 
+      ? cand.idNo.substring(cand.idNo.length - 3) 
+      : (cand.idNo || '--');
+
+    let cardClass = '';
+    let statusBadge = '';
+    if (isCompleted) {
+      cardClass = 'candidate-card-completed cursor-pointer';
+      statusBadge = '<span class="px-2.5 py-1 bg-slate-400 text-slate-900 text-xs font-black rounded-lg">已完成面試</span>';
+    } else if (isInterviewing) {
+      cardClass = 'candidate-card-interviewing cursor-pointer';
+      statusBadge = '<span class="px-2.5 py-1 bg-orange-500 text-white text-xs font-black rounded-lg animate-pulse shadow">⚠️ 他人面試中</span>';
+    } else {
+      cardClass = 'candidate-card-pending cursor-pointer';
+      statusBadge = '<span class="px-2.5 py-1 bg-amber-100 text-amber-800 text-xs font-black rounded-lg border border-amber-300">等候面試中</span>';
+    }
+
+    let decisionBadge = '';
+    if (cand.isAccepted || rawDecision === '擬錄取') {
+      decisionBadge = '<span class="px-2.5 py-1 bg-green-600 text-white text-xs font-black rounded-lg shadow-sm">✓ 擬錄取</span>';
+    } else if (rawDecision === '不錄取' || isCompleted) {
+      decisionBadge = '<span class="px-2.5 py-1 bg-rose-600 text-white text-xs font-black rounded-lg shadow-sm">✗ 不錄取</span>';
+    }
+
+    const card = document.createElement('div');
+    card.className = `${cardClass} rounded-2xl p-4 transition duration-200 flex items-center justify-between gap-3`;
+    
+    card.onclick = () => {
+      handleCandidateClick(cand);
+    };
+
+    card.innerHTML = `
+      <div class="flex-1 min-w-0 space-y-1">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <span class="text-xl sm:text-2xl font-black ${isCompleted ? 'text-slate-800' : (isInterviewing ? 'text-orange-950' : 'text-blue-900')} tracking-wide">
+            ${cand.name}
+          </span>
+          <span class="font-mono text-xs font-bold px-2 py-0.5 rounded ${isCompleted ? 'bg-slate-300 text-slate-700' : 'bg-slate-100 text-slate-600 border border-slate-300'}">
+            末3碼：${id3Digits}
+          </span>
+        </div>
+        <div class="text-sm sm:text-base font-extrabold ${isCompleted ? 'text-slate-600' : 'text-slate-700'} truncate">
+          ${cand.jobTitle}
+        </div>
+      </div>
+      <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2 flex-shrink-0">
+        <div class="flex items-center gap-1.5 flex-wrap justify-end">
+          ${decisionBadge}
+          ${statusBadge}
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+/**
+ * 處理卡片點擊
+ */
+function handleCandidateClick(cand) {
+  const currentCandidateInList = currentCandidates.find(c => c.idNo === cand.idNo) || cand;
+  const rawNotes = (currentCandidateInList.interviewNotes || '').trim();
+  const rawDecision = (currentCandidateInList.rawDecision || '').trim();
+  const isCompleted = currentCandidateInList.isAccepted || rawDecision === '不錄取' || (rawNotes !== '' && rawNotes !== '面試中');
+  const isInterviewing = !isCompleted && rawNotes === '面試中';
+
+  if (isInterviewing) {
+    if (!confirm(`⚠️ 提示：此求職者【${currentCandidateInList.name}】目前另一位面試官顯示「面試中」，確定要同時開啟檢視嗎？`)) {
+      return;
+    }
+  }
+  openResumeModal(currentCandidateInList);
+}
+
+/**
+ * 處理「擬錄取」與「不錄取」的互斥防呆
+ */
+function handleDecisionChange(type) {
+  const acceptBox = document.getElementById('modalIsAccepted');
+  const rejectBox = document.getElementById('modalIsRejected');
+  if (type === 'accept' && acceptBox.checked) {
+    rejectBox.checked = false;
+  } else if (type === 'reject' && rejectBox.checked) {
+    acceptBox.checked = false;
+  }
+}
+
+/**
+ * 身分證字號判斷生理性別
+ */
+function getGenderById(id) {
+  if (!id || typeof id !== 'string') return '--';
+  const clean = id.replace(/\s+/g, '').toUpperCase();
+  if (clean.length < 2) return '--';
+  const secondChar = clean.charAt(1);
+  if (secondChar === '1' || secondChar === '8' || secondChar === 'A' || secondChar === 'C') {
+    return '男';
+  } else if (secondChar === '2' || secondChar === '9' || secondChar === 'B' || secondChar === 'D') {
+    return '女';
+  }
+  return '--';
+}
+
+/**
+ * 出生日期轉民國格式
+ */
+function formatRocDate(dateStr) {
+  if (!dateStr || typeof dateStr !== 'string') return '--';
+  const str = dateStr.trim();
+  if (!str) return '--';
+
+  const match = str.match(/^(\d{4})[-\/年](\d{1,2})[-\/月](\d{1,2})日?$/);
+  if (match) {
+    const year = parseInt(match[1], 10);
+    const month = String(match[2]).padStart(2, '0');
+    const day = String(match[3]).padStart(2, '0');
+    if (year >= 1912) {
+      return `民國 ${year - 1911} 年 ${month} 月 ${day} 日`;
+    }
+  }
+  return str;
+}
+
+/**
+ * 4. 開啟履歷並載入詳細資料
+ */
+async function openResumeModal(cand) {
+  activeCandidate = cand;
+  document.getElementById('modalCandidateName').textContent = cand.name;
+  document.getElementById('modalJobTitle').textContent = cand.jobTitle;
+  
+  const rawNotes = (cand.interviewNotes || '').trim();
+  const rawDecision = (cand.rawDecision || '').trim();
+  const isCompleted = cand.isAccepted || rawDecision === '不錄取' || (rawNotes !== '' && rawNotes !== '面試中');
+
+  if (cand.isAccepted || rawDecision === '擬錄取') {
+    document.getElementById('modalIsAccepted').checked = true;
+    document.getElementById('modalIsRejected').checked = false;
+  } else if (rawDecision === '不錄取' || isCompleted) {
+    document.getElementById('modalIsAccepted').checked = false;
+    document.getElementById('modalIsRejected').checked = true;
+  } else {
+    document.getElementById('modalIsAccepted').checked = false;
+    document.getElementById('modalIsRejected').checked = false;
+  }
+
+  document.getElementById('modalInterviewNotes').value = (rawNotes === '面試中') ? '' : rawNotes;
+  
+  const id3Digits = cand.idNo && cand.idNo.length >= 3 ? cand.idNo.substring(cand.idNo.length - 3) : (cand.idNo || '--');
+  document.getElementById('m_idNo').textContent = id3Digits;
+  document.getElementById('m_gender').textContent = getGenderById(cand.idNo);
+
+  document.getElementById('m_birthday').textContent = '讀取中...';
+  document.getElementById('m_phone').textContent = '讀取中...';
+  document.getElementById('m_email').textContent = '讀取中...';
+  document.getElementById('m_address').textContent = '讀取中...';
+  document.getElementById('dynamicFieldsContainer').innerHTML = '<div class="py-4 text-center text-cyan-300 font-bold text-base"><span class="spinner"></span> 正在載入完整履歷資料...</div>';
+  document.getElementById('resumeModal').classList.remove('hidden');
+
+  setCandidateStatus(cand.idNo, '面試中');
+
+  try {
+    const res = await callApi({
+      action: 'getResumeDetail',
+      idNo: cand.idNo
+    }, 10000);
+
+    if (res && res.success && res.resume) {
+      renderResumeDetails(res.resume, cand.idNo);
+    } else {
+      document.getElementById('dynamicFieldsContainer').innerHTML = '<p class="text-amber-400 font-bold text-center py-4 text-base">⚠️ 求職登記表中未找到該求職者之詳細履歷資料</p>';
+    }
+  } catch (err) {
+    document.getElementById('dynamicFieldsContainer').innerHTML = '<p class="text-rose-400 font-bold text-center py-4 text-base">❌ 載入履歷資料逾時，請關閉後重試</p>';
+  }
+}
+
+/**
+ * 渲染履歷細項
+ */
+function renderResumeDetails(r, rawIdNo) {
+  document.getElementById('m_birthday').textContent = formatRocDate(r['出生日期']);
+  document.getElementById('m_phone').textContent = r['聯絡電話'] || '--';
+  document.getElementById('m_email').textContent = r['E-mail'] || '--';
+  document.getElementById('m_address').textContent = r['聯絡地址'] || '--';
+  
+  const fullId = r['身分證字號(居留證號)'] || r['身分證字號'] || rawIdNo;
+  document.getElementById('m_gender').textContent = getGenderById(fullId);
+
+  const container = document.getElementById('dynamicFieldsContainer');
+  container.innerHTML = '';
+  
+  const ignoredKeys = [
+    '時間戳記', '機構運用', '活動資訊來源', '姓名', '出生日期', 
+    '身分證', '居留證', '身分證字號', '身分證字號(居留證號)', 
+    '婚姻狀況', '兵役狀況', '聯絡地址', '聯絡電話', 'E-mail', 
+    '生理性別', '性別'
+  ];
+
+  const entries = [];
+  for (let key in r) {
+    if (!ignoredKeys.some(ik => key.includes(ik)) && r[key]) {
+      entries.push({ key: key, val: r[key] });
+    }
+  }
+
+  const eduIdx = entries.findIndex(e => e.key.includes('最高學歷'));
+  const schoolIdx = entries.findIndex(e => e.key.includes('學校'));
+  if (eduIdx !== -1 && schoolIdx !== -1 && eduIdx > schoolIdx) {
+    const [eduItem] = entries.splice(eduIdx, 1);
+    const updatedSchoolIdx = entries.findIndex(e => e.key.includes('學校'));
+    entries.splice(updatedSchoolIdx, 0, eduItem);
+  }
+
+  let extraHtml = '';
+  entries.forEach(item => {
+    extraHtml += `
+      <div class="pt-1">
+        <span class="text-amber-300 font-extrabold text-base sm:text-lg block mb-1">【${item.key}】</span>
+        <div class="bg-slate-900/90 p-4 rounded-xl text-gray-100 whitespace-pre-wrap font-medium text-base sm:text-lg leading-relaxed border border-slate-700/60">${item.val}</div>
+      </div>
+    `;
+  });
+
+  container.innerHTML = extraHtml;
+}
+
+/**
+ * 5. 更新協同面試鎖定狀態
+ */
+function setCandidateStatus(idNo, status) {
+  callApi({
+    action: 'setInterviewStatus',
+    company: currentCompany,
+    idNo: idNo,
+    status: status
+  }, 8000).catch(err => console.warn('狀態更新延遲:', err));
+}
+
+/**
+ * 6. 儲存面試資料
+ */
+async function submitEvaluation() {
+  if (!activeCandidate) return;
+  const isAccepted = document.getElementById('modalIsAccepted').checked;
+  const isRejected = document.getElementById('modalIsRejected').checked;
+
+  if (!isAccepted && !isRejected) {
+    alert('⚠️ 請選擇面試結果：「擬錄取」或「不錄取」，至少需勾選一項才能儲存！');
+    return;
+  }
+
+  const notes = document.getElementById('modalInterviewNotes').value.trim();
+  const btn = document.getElementById('saveEvalBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner !w-4 !h-4 border-2"></span> 正在儲存...';
+
+  try {
+    const res = await callApi({
+      action: 'saveInterviewResult',
+      company: currentCompany,
+      idNo: activeCandidate.idNo,
+      isAccepted: String(isAccepted),
+      notes: notes
+    }, 15000);
+
+    btn.disabled = false;
+    btn.innerHTML = '儲存面試資料';
+
+    if (res && res.success) {
+      alert('✅ 面試紀錄已成功儲存！');
+      activeCandidate.isAccepted = isAccepted;
+      activeCandidate.rawDecision = isAccepted ? '擬錄取' : '不錄取';
+      activeCandidate.interviewNotes = notes;
+      
+      renderCandidateCards();
+      document.getElementById('resumeModal').classList.add('hidden');
+      activeCandidate = null;
+    } else {
+      alert('❌ 儲存失敗：' + ((res && res.message) || '未知錯誤'));
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.innerHTML = '儲存面試資料';
+    alert('❌ 儲存失敗：網路連線逾時，請再按一次「儲存面試資料」！');
+  }
+}
+
+/**
+ * 點選右上角 X 關閉履歷時跳出警示詢問
+ */
+function handleCloseClick() {
+  if (confirm('您確定要關閉此求職者履歷嗎？\n（尚未點選「儲存面試資料」的紀錄將不會被保留）')) {
+    closeModal();
+  }
+}
+
+/**
+ * 關閉 Modal 並將狀態釋放回「等候中」
+ */
+function closeModal() {
+  if (activeCandidate) {
+    const rawNotes = (activeCandidate.interviewNotes || '').trim();
+    if (!rawNotes || rawNotes === '面試中') {
+      setCandidateStatus(activeCandidate.idNo, '等候中');
+      activeCandidate.interviewNotes = '';
+    }
+  }
+  document.getElementById('resumeModal').classList.add('hidden');
+  activeCandidate = null;
+  renderCandidateCards();
+}
+
+function logout() {
+  if (confirm('確定要登出廠商系統嗎？')) {
+    if (pollTimer) clearInterval(pollTimer);
+    currentCompany = '';
+    currentPin = '';
+    currentCandidates = [];
+    document.getElementById('pinInput').value = '';
+    document.getElementById('appSection').classList.add('hidden');
+    document.getElementById('loginSection').classList.remove('hidden');
+    document.getElementById('authBox').classList.remove('hidden');
+    document.getElementById('loadingBox').classList.add('hidden');
+  }
+}
+</script>
+</body>
+</html>
