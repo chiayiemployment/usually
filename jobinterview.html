@@ -6,6 +6,8 @@
 <title>數位永續 薪在嘉義 - 廠商面試管理系統</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
 <script src="https://cdn.tailwindcss.com"></script>
+<!-- 引入 html2pdf.js 以支援前端一鍵直接生成並下載標準 PDF 檔案 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Noto Sans TC', sans-serif; }
   body { background-color: #121132; color: #FFFFFF; min-height: 100vh; }
@@ -117,13 +119,13 @@
         <h1 id="currentCompanyName" class="text-xl sm:text-2xl font-black text-white tracking-wide">--</h1>
       </div>
       
-      <!-- 右上角功能按鈕群：一鍵下載所有履歷表 + 登出 -->
+      <!-- 右上角功能按鈕群：一鍵下載所有履歷表(PDF) + 登出 -->
       <div class="flex items-center gap-2 self-end sm:self-start flex-shrink-0">
         <button 
-          onclick="downloadAllResumesHtml()" 
+          onclick="downloadAllResumesPdf()" 
           id="downloadAllBtn"
           class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 font-bold rounded-lg text-white transition text-xs sm:text-sm shadow-md flex items-center gap-1.5 whitespace-nowrap">
-          <span>📥 一鍵下載所有履歷表</span>
+          <span>📥 一鍵下載所有履歷表 (PDF)</span>
         </button>
         <button onclick="logout()" class="px-3.5 py-1.5 bg-red-600/90 hover:bg-red-500 font-bold rounded-lg text-white transition text-xs sm:text-sm shadow whitespace-nowrap">
           登出
@@ -423,9 +425,9 @@ function escapeHtml(str) {
 }
 
 /**
- * 🌟 一鍵下載所有履歷表 (產生與系統畫面一致的卡片式履歷彙整網頁，支援離線閱覽與一鍵存PDF)
+ * 🌟 一鍵下載所有履歷表 (預設省墨白底模式，自動排版一人一頁並直接存成 PDF 檔案)
  */
-async function downloadAllResumesHtml() {
+async function downloadAllResumesPdf() {
   if (!currentCompany || !currentPin) return;
   if (currentCandidates.length === 0) {
     alert('目前尚無應徵者資料可供下載！');
@@ -435,7 +437,9 @@ async function downloadAllResumesHtml() {
   const btn = document.getElementById('downloadAllBtn');
   const originalHtml = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner !w-3.5 !h-3.5 border-2"></span> <span>正在打包履歷...</span>';
+  btn.innerHTML = '<span class="spinner !w-3.5 !h-3.5 border-2"></span> <span>正在產生 PDF...</span>';
+
+  let tempContainer = null;
 
   try {
     const res = await callApi({
@@ -457,8 +461,17 @@ async function downloadAllResumesHtml() {
     const dateDisplay = `${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}`;
     const dateFileStr = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
 
-    // 組合每一位求職者的履歷卡片 HTML
-    const cardsHtml = res.data.map((item) => {
+    // 建立省墨白底專用的 PDF 渲染 DOM 容器
+    tempContainer = document.createElement('div');
+    tempContainer.style.width = '760px';
+    tempContainer.style.backgroundColor = '#FFFFFF';
+    tempContainer.style.color = '#0F172A';
+    tempContainer.style.padding = '12px';
+    tempContainer.style.fontFamily = "'Noto Sans TC', sans-serif";
+
+    const totalCount = res.data.length;
+
+    const cardsHtml = res.data.map((item, index) => {
       const id3Digits = item.idNo && item.idNo.length >= 3
         ? item.idNo.substring(item.idNo.length - 3)
         : (item.idNo || '--');
@@ -471,313 +484,115 @@ async function downloadAllResumesHtml() {
         for (const [key, val] of Object.entries(item.extraFields)) {
           if (val) {
             dynamicHtml += `
-              <div class="field-group">
-                <div class="field-label">【${escapeHtml(key)}】</div>
-                <div class="field-box">${escapeHtml(val)}</div>
+              <div style="margin-top: 10px;">
+                <div style="color: #B45309; font-size: 14px; font-weight: 800; margin-bottom: 4px;">【${escapeHtml(key)}】</div>
+                <div style="background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 12px; color: #1E293B; font-size: 14px; line-height: 1.5; white-space: pre-wrap;">${escapeHtml(val)}</div>
               </div>
             `;
           }
         }
       }
 
-      // 面試結果徽章樣式
+      // 面試結果徽章樣式 (省墨白底高對比配色)
       let decisionBadgeHtml = '';
       if (item.decision === '擬錄取') {
-        decisionBadgeHtml = `<span class="decision-badge badge-accept">⭐ 擬錄取此求職者</span>`;
+        decisionBadgeHtml = `<span style="background-color: #DCFCE7; color: #166534; border: 1.5px solid #16A34A; padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 900;">⭐ 擬錄取此求職者</span>`;
       } else if (item.decision === '不錄取') {
-        decisionBadgeHtml = `<span class="decision-badge badge-reject">❌ 不錄取</span>`;
+        decisionBadgeHtml = `<span style="background-color: #FFE4E6; color: #9F1239; border: 1.5px solid #E11D48; padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 900;">❌ 不錄取</span>`;
       } else {
-        decisionBadgeHtml = `<span class="decision-badge badge-pending">⏳ 尚未面試</span>`;
+        decisionBadgeHtml = `<span style="background-color: #F1F5F9; color: #475569; border: 1.5px solid #94A3B8; padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 900;">⏳ 尚未面試</span>`;
       }
 
       const notesDisplay = item.notes ? escapeHtml(item.notes) : '（無填寫面試評語）';
+      const pageBreakStyle = index < totalCount - 1 ? 'page-break-after: always; break-after: page;' : '';
 
       return `
-        <div class="resume-card">
-          <!-- 頂部紫靛色標題列 -->
-          <div class="card-header">
-            <div class="header-left">
-              <span class="cand-name">${escapeHtml(item.name)}</span>
-              <span class="job-badge">${escapeHtml(item.jobTitle)}</span>
-            </div>
-            <div class="header-seq">#${item.seq}</div>
+        <div style="${pageBreakStyle} padding-bottom: 10px;">
+          <!-- 頂部場次與公司資訊小標 -->
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #64748B; margin-bottom: 8px; padding: 0 4px;">
+            <span><strong>${escapeHtml(currentCompany)}</strong> － 應徵者履歷表</span>
+            <span>匯出日期：${dateDisplay}（第 ${item.seq} / ${totalCount} 頁）</span>
           </div>
 
-          <!-- 卡片主體 -->
-          <div class="card-body">
-            <!-- 📋 基本資料區塊 -->
-            <div class="section-box">
-              <div class="section-title">📋 基本資料</div>
-              <div class="info-grid">
-                <div class="info-item"><span class="lbl">身分證末3碼：</span><span class="val-id">${escapeHtml(id3Digits)}</span></div>
-                <div class="info-item"><span class="lbl">生理性別：</span><span class="val-gender">${escapeHtml(gender)}</span></div>
-                <div class="info-item"><span class="lbl">出生日期：</span><span class="val">${escapeHtml(rocBirth)}</span></div>
-                <div class="info-item"><span class="lbl">聯絡電話：</span><span class="val">${escapeHtml(item.phone || '--')}</span></div>
-                <div class="info-item full"><span class="lbl">電子信箱：</span><span class="val">${escapeHtml(item.email || '--')}</span></div>
-                <div class="info-item full"><span class="lbl">通訊地址：</span><span class="val">${escapeHtml(item.address || '--')}</span></div>
+          <!-- 省墨白底履歷卡片主體 -->
+          <div style="background-color: #FFFFFF; border: 2px solid #0284C7; border-radius: 14px; overflow: hidden;">
+            
+            <!-- 頂部標題列 -->
+            <div style="background: linear-gradient(90deg, #4C1D95 0%, #312E81 100%); padding: 14px 20px; display: flex; align-items: center; justify-content: space-between;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 22px; font-weight: 900; color: #FDE047; letter-spacing: 0.04em;">${escapeHtml(item.name)}</span>
+                <span style="background-color: #0284C7; color: #FFFFFF; font-size: 13px; font-weight: 700; padding: 3px 12px; border-radius: 999px;">${escapeHtml(item.jobTitle)}</span>
               </div>
-
-              ${dynamicHtml ? `<div class="dynamic-section">${dynamicHtml}</div>` : ''}
+              <span style="font-size: 13px; font-weight: 800; color: #E2E8F0; background: rgba(15, 23, 42, 0.45); padding: 3px 10px; border-radius: 6px;">編號 #${item.seq}</span>
             </div>
 
-            <!-- 📝 廠商面試紀錄區塊 -->
-            <div class="eval-box">
-              <div class="eval-header">
-                <span class="eval-title">📝 廠商面試紀錄</span>
-                ${decisionBadgeHtml}
+            <!-- 卡片內容區 -->
+            <div style="padding: 16px; display: flex; flex-direction: column; gap: 14px;">
+              
+              <!-- 📋 基本資料區塊 (省墨白底) -->
+              <div style="background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 14px 16px;">
+                <div style="font-size: 16px; font-weight: 900; color: #0369A1; border-bottom: 1px solid #CBD5E1; padding-bottom: 6px; margin-bottom: 10px;">📋 基本資料</div>
+                
+                <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                  <tr>
+                    <td style="padding: 4px 8px 4px 0; width: 50%;"><span style="color: #475569;">身分證末3碼：</span><strong style="color: #B45309; font-family: monospace; font-size: 17px;">${escapeHtml(id3Digits)}</strong></td>
+                    <td style="padding: 4px 0; width: 50%;"><span style="color: #475569;">生理性別：</span><strong style="color: #0369A1; font-size: 16px;">${escapeHtml(gender)}</strong></td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 4px 8px 4px 0;"><span style="color: #475569;">出生日期：</span><strong style="color: #0F172A;">${escapeHtml(rocBirth)}</strong></td>
+                    <td style="padding: 4px 0;"><span style="color: #475569;">聯絡電話：</span><strong style="color: #0F172A;">${escapeHtml(item.phone || '--')}</strong></td>
+                  </tr>
+                  <tr>
+                    <td colspan="2" style="padding: 4px 0;"><span style="color: #475569;">電子信箱：</span><strong style="color: #0F172A;">${escapeHtml(item.email || '--')}</strong></td>
+                  </tr>
+                  <tr>
+                    <td colspan="2" style="padding: 4px 0;"><span style="color: #475569;">通訊地址：</span><strong style="color: #0F172A;">${escapeHtml(item.address || '--')}</strong></td>
+                  </tr>
+                </table>
+
+                ${dynamicHtml ? `<div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed #CBD5E1;">${dynamicHtml}</div>` : ''}
               </div>
-              <div class="eval-notes-label">面試紀錄：</div>
-              <div class="eval-notes-content">${notesDisplay}</div>
+
+              <!-- 📝 廠商面試紀錄區塊 (省墨淺黃底) -->
+              <div style="background-color: #FFFBEB; border: 2px solid #D97706; border-radius: 10px; padding: 14px 16px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #FDE68A; padding-bottom: 8px; margin-bottom: 8px;">
+                  <span style="font-size: 16px; font-weight: 900; color: #B45309;">📝 廠商面試紀錄</span>
+                  ${decisionBadgeHtml}
+                </div>
+                <div style="font-size: 13px; font-weight: 700; color: #78350F; margin-bottom: 4px;">面試紀錄：</div>
+                <div style="background-color: #FFFFFF; border: 1px solid #FCD34D; border-radius: 8px; padding: 10px 12px; color: #0F172A; font-size: 14px; line-height: 1.5; white-space: pre-wrap;">${notesDisplay}</div>
+              </div>
+
             </div>
           </div>
         </div>
       `;
-    }).join('\n');
+    }).join('');
 
-    // 組裝完整的獨立 HTML 文件
-    const fullHtml = `<!DOCTYPE html>
-<html lang="zh-TW">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>${escapeHtml(currentCompany)} - 面試履歷彙整表</title>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif; }
-  body {
-    background-color: #121132;
-    color: #F8FAFC;
-    padding: 24px 16px 48px;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-  .container { max-width: 820px; margin: 0 auto; }
+    tempContainer.innerHTML = cardsHtml;
+    document.body.appendChild(tempContainer);
 
-  /* 頂部操作工具列 */
-  .toolbar {
-    background: #0F172A;
-    border: 2px solid #22D3EE;
-    border-radius: 16px;
-    padding: 18px 22px;
-    margin-bottom: 24px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    box-shadow: 0 10px 25px rgba(0,0,0,0.4);
-  }
-  .toolbar-info h1 { font-size: 20px; font-weight: 900; color: #FFFFFF; margin-bottom: 4px; }
-  .toolbar-info p { font-size: 13px; color: #67E8F9; font-weight: 700; }
-  .toolbar-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-  .btn {
-    padding: 9px 16px;
-    border-radius: 10px;
-    font-size: 14px;
-    font-weight: 800;
-    cursor: pointer;
-    border: none;
-    transition: opacity 0.2s;
-  }
-  .btn:hover { opacity: 0.9; }
-  .btn-print { background: linear-gradient(135deg, #FBBF24, #F59E0B); color: #0F172A; }
-  .btn-theme { background: #334155; color: #FFFFFF; border: 1px solid #64748B; }
-
-  /* 履歷卡片主體 (完全對應系統介面設計) */
-  .resume-card {
-    background-color: #0F172A;
-    border: 2px solid #22D3EE;
-    border-radius: 18px;
-    overflow: hidden;
-    margin-bottom: 28px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-    page-break-inside: avoid;
-    break-inside: avoid;
-  }
-  .card-header {
-    background: linear-gradient(90deg, #581C87 0%, #312E81 100%);
-    padding: 16px 22px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-bottom: 1px solid rgba(34, 211, 238, 0.4);
-  }
-  .header-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .cand-name { font-size: 26px; font-weight: 900; color: #FCD34D; letter-spacing: 0.04em; }
-  .job-badge {
-    background-color: #0891B2;
-    color: #FFFFFF;
-    font-size: 14px;
-    font-weight: 700;
-    padding: 4px 14px;
-    border-radius: 999px;
-  }
-  .header-seq { font-size: 14px; font-weight: 800; color: #CBD5E1; background: rgba(15, 23, 42, 0.5); padding: 4px 10px; border-radius: 8px; }
-
-  .card-body { padding: 20px; display: flex; flex-direction: column; gap: 18px; }
-
-  /* 📋 基本資料區塊 */
-  .section-box {
-    background-color: rgba(30, 41, 59, 0.95);
-    border: 1px solid rgba(192, 132, 252, 0.4);
-    border-radius: 14px;
-    padding: 18px 20px;
-  }
-  .section-title {
-    font-size: 18px;
-    font-weight: 900;
-    color: #67E8F9;
-    border-bottom: 1px solid #334155;
-    padding-bottom: 8px;
-    margin-bottom: 14px;
-  }
-  .info-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px 16px;
-    font-size: 16px;
-  }
-  .info-item.full { grid-column: span 2; }
-  .lbl { color: #CBD5E1; font-weight: 500; }
-  .val { color: #FFFFFF; font-weight: 700; }
-  .val-id { color: #FCD34D; font-weight: 900; font-family: monospace; font-size: 20px; }
-  .val-gender { color: #67E8F9; font-weight: 900; font-size: 18px; }
-
-  /* 動態經歷欄位 */
-  .dynamic-section {
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid rgba(51, 65, 85, 0.8);
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .field-label {
-    color: #FCD34D;
-    font-size: 16px;
-    font-weight: 800;
-    margin-bottom: 6px;
-  }
-  .field-box {
-    background-color: rgba(15, 23, 42, 0.9);
-    border: 1px solid rgba(51, 65, 85, 0.7);
-    border-radius: 10px;
-    padding: 12px 14px;
-    color: #F1F5F9;
-    font-size: 16px;
-    line-height: 1.6;
-    white-space: pre-wrap;
-  }
-
-  /* 📝 廠商面試紀錄區塊 */
-  .eval-box {
-    background-color: rgba(30, 27, 75, 0.92);
-    border: 2px solid #FCD34D;
-    border-radius: 14px;
-    padding: 18px 20px;
-  }
-  .eval-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    border-bottom: 1px solid #3730A3;
-    padding-bottom: 10px;
-    margin-bottom: 12px;
-  }
-  .eval-title { font-size: 18px; font-weight: 900; color: #FCD34D; }
-  .decision-badge {
-    padding: 5px 14px;
-    border-radius: 8px;
-    font-size: 15px;
-    font-weight: 900;
-  }
-  .badge-accept { background-color: rgba(20, 83, 45, 0.9); color: #86EFAC; border: 1.5px solid #22C55E; }
-  .badge-reject { background-color: rgba(136, 19, 55, 0.9); color: #FDA4AF; border: 1.5px solid #F43F5E; }
-  .badge-pending { background-color: rgba(51, 65, 85, 0.9); color: #CBD5E1; border: 1.5px solid #94A3B8; }
-
-  .eval-notes-label { font-size: 15px; font-weight: 700; color: #E9D5FF; margin-bottom: 6px; }
-  .eval-notes-content {
-    background-color: #0F172A;
-    border: 1.5px solid rgba(192, 132, 252, 0.5);
-    border-radius: 10px;
-    padding: 12px 14px;
-    color: #FFFFFF;
-    font-size: 16px;
-    line-height: 1.6;
-    white-space: pre-wrap;
-  }
-
-  /* 省墨白底模式 (供辦公室印表機列印切換) */
-  body.light-mode { background-color: #F1F5F9; color: #0F172A; }
-  body.light-mode .resume-card { background-color: #FFFFFF; border-color: #0284C7; box-shadow: none; }
-  body.light-mode .section-box { background-color: #F8FAFC; border-color: #CBD5E1; }
-  body.light-mode .section-title { color: #0369A1; border-bottom-color: #CBD5E1; }
-  body.light-mode .lbl { color: #475569; }
-  body.light-mode .val { color: #0F172A; }
-  body.light-mode .val-id { color: #B45309; }
-  body.light-mode .val-gender { color: #0369A1; }
-  body.light-mode .field-label { color: #B45309; }
-  body.light-mode .field-box { background-color: #FFFFFF; border-color: #CBD5E1; color: #1E293B; }
-  body.light-mode .eval-box { background-color: #FFFBEB; border-color: #D97706; }
-  body.light-mode .eval-header { border-bottom-color: #FDE68A; }
-  body.light-mode .eval-title { color: #B45309; }
-  body.light-mode .eval-notes-label { color: #78350F; }
-  body.light-mode .eval-notes-content { background-color: #FFFFFF; border-color: #FCD34D; color: #0F172A; }
-
-  @media (max-width: 600px) {
-    .info-grid { grid-template-columns: 1fr; }
-    .info-item.full { grid-column: span 1; }
-  }
-  @media print {
-    body { padding: 0; }
-    .no-print { display: none !important; }
-    .resume-card {
-      margin-bottom: 0;
-      page-break-after: always;
-      break-after: page;
-    }
-    .resume-card:last-child {
-      page-break-after: auto;
-      break-after: auto;
-    }
-  }
-</style>
-</head>
-<body>
-  <div class="container">
-    <div class="toolbar no-print">
-      <div class="toolbar-info">
-        <h1>${escapeHtml(currentCompany)} － 應徵者履歷與面試紀錄彙整</h1>
-        <p>匯出日期：${dateDisplay} ｜ 共計 ${res.data.length} 位應徵者（列印時自動一人一頁）</p>
-      </div>
-      <div class="toolbar-actions">
-        <button class="btn btn-theme" onclick="document.body.classList.toggle('light-mode')">🌓 切換省墨白底模式</button>
-        <button class="btn btn-print" onclick="window.print()">🖨️ 列印 / 另存 PDF</button>
-      </div>
-    </div>
-
-    ${cardsHtml}
-  </div>
-</body>
-</html>`;
-
-    // 觸發瀏覽器下載 .html 檔案
-    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-    const downloadUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
     const safeCompanyName = currentCompany.replace(/[\\/:*?"<>|]/g, '_');
-    link.href = downloadUrl;
-    link.download = `${safeCompanyName}_面試履歷彙整_${dateFileStr}.html`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(downloadUrl);
+    const pdfFileName = `${safeCompanyName}_面試履歷彙整_${dateFileStr}.pdf`;
+
+    // 設定 html2pdf 參數並自動生成下載 PDF
+    const opt = {
+      margin:       [8, 8, 8, 8],
+      filename:     pdfFileName,
+      image:        { type: 'jpeg', quality: 0.96 },
+      html2canvas:  { scale: 2, useCORS: true, backgroundColor: '#FFFFFF' },
+      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak:    { mode: ['css', 'legacy'] }
+    };
+
+    await html2pdf().set(opt).from(tempContainer).save();
 
   } catch (err) {
-    alert('❌ 下載失敗：' + err.message);
+    alert('❌ PDF 產生失敗：' + err.message);
   } finally {
+    if (tempContainer && tempContainer.parentNode) {
+      tempContainer.parentNode.removeChild(tempContainer);
+    }
     btn.disabled = false;
     btn.innerHTML = originalHtml;
   }
