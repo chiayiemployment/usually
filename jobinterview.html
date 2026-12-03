@@ -125,7 +125,7 @@
           onclick="downloadAllResumesPdf()" 
           id="downloadAllBtn"
           class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 font-bold rounded-lg text-white transition text-xs sm:text-sm shadow-md flex items-center gap-1.5 whitespace-nowrap">
-          <span>📥 下載所有履歷表 (PDF)</span>
+          <span>📥下載所有履歷表 (PDF)</span>
         </button>
         <button onclick="logout()" class="px-3.5 py-1.5 bg-red-600/90 hover:bg-red-500 font-bold rounded-lg text-white transition text-xs sm:text-sm shadow whitespace-nowrap">
           登出
@@ -425,7 +425,7 @@ function escapeHtml(str) {
 }
 
 /**
- * 🌟 下載所有履歷表 (預設省墨白底模式，精準適配 A4 邊界不裁切，並直接存成 PDF 檔案)
+ * 🌟 一鍵下載所有履歷表 (省墨白底模式，鎖定左上角 (0,0) 座標截圖，左右邊界完整不裁切)
  */
 async function downloadAllResumesPdf() {
   if (!currentCompany || !currentPin) return;
@@ -439,7 +439,7 @@ async function downloadAllResumesPdf() {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner !w-3.5 !h-3.5 border-2"></span> <span>正在產生 PDF...</span>';
 
-  let tempContainer = null;
+  let overlayWrapper = null;
 
   try {
     const res = await callApi({
@@ -461,14 +461,24 @@ async function downloadAllResumesPdf() {
     const dateDisplay = `${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}`;
     const dateFileStr = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
 
-    // 精準設定 690px 寬度與 box-sizing，確保完整落在 A4 寬度內（右框線與頁碼絕對不會被截斷）
-    tempContainer = document.createElement('div');
-    tempContainer.style.width = '690px';
-    tempContainer.style.maxWidth = '690px';
+    // 1. 建立固定定位在視窗左上角 (0, 0) 的渲染層，避免頁面置中與捲軸造成 html2canvas 左偏裁切
+    overlayWrapper = document.createElement('div');
+    overlayWrapper.style.position = 'fixed';
+    overlayWrapper.style.top = '0';
+    overlayWrapper.style.left = '0';
+    overlayWrapper.style.width = '700px';
+    overlayWrapper.style.backgroundColor = '#FFFFFF';
+    overlayWrapper.style.zIndex = '-9999';
+    overlayWrapper.style.margin = '0';
+    overlayWrapper.style.padding = '0';
+
+    // 2. 內部履歷排版容器 (寬度 700px，完美對應 A4 扣除 10mm 邊界後的 190mm = 718px)
+    const tempContainer = document.createElement('div');
+    tempContainer.style.width = '700px';
     tempContainer.style.boxSizing = 'border-box';
     tempContainer.style.backgroundColor = '#FFFFFF';
     tempContainer.style.color = '#0F172A';
-    tempContainer.style.padding = '4px 8px';
+    tempContainer.style.padding = '4px 6px';
     tempContainer.style.fontFamily = "'Noto Sans TC', sans-serif";
 
     const totalCount = res.data.length;
@@ -480,7 +490,6 @@ async function downloadAllResumesPdf() {
       const gender = getGenderById(item.idNo);
       const rocBirth = formatRocDate(item.birthday);
 
-      // 動態欄位區塊
       let dynamicHtml = '';
       if (item.extraFields) {
         for (const [key, val] of Object.entries(item.extraFields)) {
@@ -495,7 +504,6 @@ async function downloadAllResumesPdf() {
         }
       }
 
-      // 面試結果徽章樣式
       let decisionBadgeHtml = '';
       if (item.decision === '擬錄取') {
         decisionBadgeHtml = `<span style="background-color: #DCFCE7; color: #166534; border: 1.5px solid #16A34A; padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 900; white-space: nowrap;">⭐ 擬錄取此求職者</span>`;
@@ -509,7 +517,7 @@ async function downloadAllResumesPdf() {
       const pageBreakStyle = index < totalCount - 1 ? 'page-break-after: always; break-after: page;' : '';
 
       return `
-        <div style="${pageBreakStyle} width: 100%; box-sizing: border-box; padding-bottom: 6px;">
+        <div style="${pageBreakStyle} width: 100%; box-sizing: border-box; padding-bottom: 4px;">
           <!-- 頂部場次與公司資訊小標 -->
           <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #64748B; margin-bottom: 6px; padding: 0 2px;">
             <span><strong>${escapeHtml(currentCompany)}</strong> － 應徵者履歷表</span>
@@ -572,17 +580,31 @@ async function downloadAllResumesPdf() {
     }).join('');
 
     tempContainer.innerHTML = cardsHtml;
-    document.body.appendChild(tempContainer);
+    overlayWrapper.appendChild(tempContainer);
+    document.body.appendChild(overlayWrapper);
+
+    // 等待瀏覽器完成排版計算
+    await new Promise(resolve => setTimeout(resolve, 150));
 
     const safeCompanyName = currentCompany.replace(/[\\/:*?"<>|]/g, '_');
     const pdfFileName = `${safeCompanyName}_面試履歷彙整_${dateFileStr}.pdf`;
 
-    // 指定 windowWidth 與精準邊界，徹底解決右邊界裁切問題
+    // 強制從 x: 0, y: 0 開始擷取 700px 寬度，完全消除偏移
     const opt = {
       margin:       [10, 10, 10, 10],
       filename:     pdfFileName,
       image:        { type: 'jpeg', quality: 0.96 },
-      html2canvas:  { scale: 2, useCORS: true, backgroundColor: '#FFFFFF', windowWidth: 720, scrollX: 0, scrollY: 0 },
+      html2canvas:  {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#FFFFFF',
+        x: 0,
+        y: 0,
+        scrollX: 0,
+        scrollY: 0,
+        width: 700,
+        windowWidth: 700
+      },
       jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
       pagebreak:    { mode: ['css', 'legacy'] }
     };
@@ -592,8 +614,8 @@ async function downloadAllResumesPdf() {
   } catch (err) {
     alert('❌ PDF 產生失敗：' + err.message);
   } finally {
-    if (tempContainer && tempContainer.parentNode) {
-      tempContainer.parentNode.removeChild(tempContainer);
+    if (overlayWrapper && overlayWrapper.parentNode) {
+      overlayWrapper.parentNode.removeChild(overlayWrapper);
     }
     btn.disabled = false;
     btn.innerHTML = originalHtml;
