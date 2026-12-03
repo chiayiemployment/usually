@@ -125,7 +125,7 @@
           onclick="downloadAllResumesPdf()" 
           id="downloadAllBtn"
           class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 font-bold rounded-lg text-white transition text-xs sm:text-sm shadow-md flex items-center gap-1.5 whitespace-nowrap">
-          <span>📥 一鍵下載所有履歷表 (PDF)</span>
+          <span>📥 下載所有履歷表 (PDF)</span>
         </button>
         <button onclick="logout()" class="px-3.5 py-1.5 bg-red-600/90 hover:bg-red-500 font-bold rounded-lg text-white transition text-xs sm:text-sm shadow whitespace-nowrap">
           登出
@@ -425,7 +425,7 @@ function escapeHtml(str) {
 }
 
 /**
- * 🌟 一鍵下載所有履歷表 (預設省墨白底模式，自動排版一人一頁並直接存成 PDF 檔案)
+ * 🌟 下載所有履歷表 (預設省墨白底模式，精準適配 A4 邊界不裁切，並直接存成 PDF 檔案)
  */
 async function downloadAllResumesPdf() {
   if (!currentCompany || !currentPin) return;
@@ -461,12 +461,14 @@ async function downloadAllResumesPdf() {
     const dateDisplay = `${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}`;
     const dateFileStr = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
 
-    // 建立省墨白底專用的 PDF 渲染 DOM 容器
+    // 精準設定 690px 寬度與 box-sizing，確保完整落在 A4 寬度內（右框線與頁碼絕對不會被截斷）
     tempContainer = document.createElement('div');
-    tempContainer.style.width = '760px';
+    tempContainer.style.width = '690px';
+    tempContainer.style.maxWidth = '690px';
+    tempContainer.style.boxSizing = 'border-box';
     tempContainer.style.backgroundColor = '#FFFFFF';
     tempContainer.style.color = '#0F172A';
-    tempContainer.style.padding = '12px';
+    tempContainer.style.padding = '4px 8px';
     tempContainer.style.fontFamily = "'Noto Sans TC', sans-serif";
 
     const totalCount = res.data.length;
@@ -478,89 +480,89 @@ async function downloadAllResumesPdf() {
       const gender = getGenderById(item.idNo);
       const rocBirth = formatRocDate(item.birthday);
 
-      // 動態欄位區塊 (最高學歷、學校、科系、經歷、駕照、電腦、語文等)
+      // 動態欄位區塊
       let dynamicHtml = '';
       if (item.extraFields) {
         for (const [key, val] of Object.entries(item.extraFields)) {
           if (val) {
             dynamicHtml += `
-              <div style="margin-top: 10px;">
-                <div style="color: #B45309; font-size: 14px; font-weight: 800; margin-bottom: 4px;">【${escapeHtml(key)}】</div>
-                <div style="background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 12px; color: #1E293B; font-size: 14px; line-height: 1.5; white-space: pre-wrap;">${escapeHtml(val)}</div>
+              <div style="margin-top: 8px; box-sizing: border-box;">
+                <div style="color: #B45309; font-size: 13px; font-weight: 800; margin-bottom: 3px;">【${escapeHtml(key)}】</div>
+                <div style="background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 7px; padding: 7px 10px; color: #1E293B; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;">${escapeHtml(val)}</div>
               </div>
             `;
           }
         }
       }
 
-      // 面試結果徽章樣式 (省墨白底高對比配色)
+      // 面試結果徽章樣式
       let decisionBadgeHtml = '';
       if (item.decision === '擬錄取') {
-        decisionBadgeHtml = `<span style="background-color: #DCFCE7; color: #166534; border: 1.5px solid #16A34A; padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 900;">⭐ 擬錄取此求職者</span>`;
+        decisionBadgeHtml = `<span style="background-color: #DCFCE7; color: #166534; border: 1.5px solid #16A34A; padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 900; white-space: nowrap;">⭐ 擬錄取此求職者</span>`;
       } else if (item.decision === '不錄取') {
-        decisionBadgeHtml = `<span style="background-color: #FFE4E6; color: #9F1239; border: 1.5px solid #E11D48; padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 900;">❌ 不錄取</span>`;
+        decisionBadgeHtml = `<span style="background-color: #FFE4E6; color: #9F1239; border: 1.5px solid #E11D48; padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 900; white-space: nowrap;">❌ 不錄取</span>`;
       } else {
-        decisionBadgeHtml = `<span style="background-color: #F1F5F9; color: #475569; border: 1.5px solid #94A3B8; padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 900;">⏳ 尚未面試</span>`;
+        decisionBadgeHtml = `<span style="background-color: #F1F5F9; color: #475569; border: 1.5px solid #94A3B8; padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 900; white-space: nowrap;">⏳ 尚未面試</span>`;
       }
 
       const notesDisplay = item.notes ? escapeHtml(item.notes) : '（無填寫面試評語）';
       const pageBreakStyle = index < totalCount - 1 ? 'page-break-after: always; break-after: page;' : '';
 
       return `
-        <div style="${pageBreakStyle} padding-bottom: 10px;">
+        <div style="${pageBreakStyle} width: 100%; box-sizing: border-box; padding-bottom: 6px;">
           <!-- 頂部場次與公司資訊小標 -->
-          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #64748B; margin-bottom: 8px; padding: 0 4px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #64748B; margin-bottom: 6px; padding: 0 2px;">
             <span><strong>${escapeHtml(currentCompany)}</strong> － 應徵者履歷表</span>
-            <span>匯出日期：${dateDisplay}（第 ${item.seq} / ${totalCount} 頁）</span>
+            <span style="white-space: nowrap;">匯出日期：${dateDisplay}（第 ${item.seq} / ${totalCount} 頁）</span>
           </div>
 
           <!-- 省墨白底履歷卡片主體 -->
-          <div style="background-color: #FFFFFF; border: 2px solid #0284C7; border-radius: 14px; overflow: hidden;">
+          <div style="width: 100%; box-sizing: border-box; background-color: #FFFFFF; border: 2px solid #0284C7; border-radius: 12px; overflow: hidden;">
             
             <!-- 頂部標題列 -->
-            <div style="background: linear-gradient(90deg, #4C1D95 0%, #312E81 100%); padding: 14px 20px; display: flex; align-items: center; justify-content: space-between;">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="font-size: 22px; font-weight: 900; color: #FDE047; letter-spacing: 0.04em;">${escapeHtml(item.name)}</span>
-                <span style="background-color: #0284C7; color: #FFFFFF; font-size: 13px; font-weight: 700; padding: 3px 12px; border-radius: 999px;">${escapeHtml(item.jobTitle)}</span>
+            <div style="background: linear-gradient(90deg, #4C1D95 0%, #312E81 100%); padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 20px; font-weight: 900; color: #FDE047; letter-spacing: 0.03em;">${escapeHtml(item.name)}</span>
+                <span style="background-color: #0284C7; color: #FFFFFF; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px;">${escapeHtml(item.jobTitle)}</span>
               </div>
-              <span style="font-size: 13px; font-weight: 800; color: #E2E8F0; background: rgba(15, 23, 42, 0.45); padding: 3px 10px; border-radius: 6px;">編號 #${item.seq}</span>
+              <span style="font-size: 12px; font-weight: 800; color: #E2E8F0; background: rgba(15, 23, 42, 0.45); padding: 3px 9px; border-radius: 6px; white-space: nowrap;">編號 #${item.seq}</span>
             </div>
 
             <!-- 卡片內容區 -->
-            <div style="padding: 16px; display: flex; flex-direction: column; gap: 14px;">
+            <div style="padding: 14px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box;">
               
               <!-- 📋 基本資料區塊 (省墨白底) -->
-              <div style="background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 14px 16px;">
-                <div style="font-size: 16px; font-weight: 900; color: #0369A1; border-bottom: 1px solid #CBD5E1; padding-bottom: 6px; margin-bottom: 10px;">📋 基本資料</div>
+              <div style="background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 9px; padding: 12px 14px; box-sizing: border-box;">
+                <div style="font-size: 15px; font-weight: 900; color: #0369A1; border-bottom: 1px solid #CBD5E1; padding-bottom: 5px; margin-bottom: 8px;">📋 基本資料</div>
                 
-                <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
                   <tr>
-                    <td style="padding: 4px 8px 4px 0; width: 50%;"><span style="color: #475569;">身分證末3碼：</span><strong style="color: #B45309; font-family: monospace; font-size: 17px;">${escapeHtml(id3Digits)}</strong></td>
-                    <td style="padding: 4px 0; width: 50%;"><span style="color: #475569;">生理性別：</span><strong style="color: #0369A1; font-size: 16px;">${escapeHtml(gender)}</strong></td>
+                    <td style="padding: 3px 8px 3px 0; width: 50%;"><span style="color: #475569;">身分證末3碼：</span><strong style="color: #B45309; font-family: monospace; font-size: 16px;">${escapeHtml(id3Digits)}</strong></td>
+                    <td style="padding: 3px 0; width: 50%;"><span style="color: #475569;">生理性別：</span><strong style="color: #0369A1; font-size: 15px;">${escapeHtml(gender)}</strong></td>
                   </tr>
                   <tr>
-                    <td style="padding: 4px 8px 4px 0;"><span style="color: #475569;">出生日期：</span><strong style="color: #0F172A;">${escapeHtml(rocBirth)}</strong></td>
-                    <td style="padding: 4px 0;"><span style="color: #475569;">聯絡電話：</span><strong style="color: #0F172A;">${escapeHtml(item.phone || '--')}</strong></td>
+                    <td style="padding: 3px 8px 3px 0;"><span style="color: #475569;">出生日期：</span><strong style="color: #0F172A;">${escapeHtml(rocBirth)}</strong></td>
+                    <td style="padding: 3px 0;"><span style="color: #475569;">聯絡電話：</span><strong style="color: #0F172A;">${escapeHtml(item.phone || '--')}</strong></td>
                   </tr>
                   <tr>
-                    <td colspan="2" style="padding: 4px 0;"><span style="color: #475569;">電子信箱：</span><strong style="color: #0F172A;">${escapeHtml(item.email || '--')}</strong></td>
+                    <td colspan="2" style="padding: 3px 0; word-break: break-all;"><span style="color: #475569;">電子信箱：</span><strong style="color: #0F172A;">${escapeHtml(item.email || '--')}</strong></td>
                   </tr>
                   <tr>
-                    <td colspan="2" style="padding: 4px 0;"><span style="color: #475569;">通訊地址：</span><strong style="color: #0F172A;">${escapeHtml(item.address || '--')}</strong></td>
+                    <td colspan="2" style="padding: 3px 0; word-break: break-word;"><span style="color: #475569;">通訊地址：</span><strong style="color: #0F172A;">${escapeHtml(item.address || '--')}</strong></td>
                   </tr>
                 </table>
 
-                ${dynamicHtml ? `<div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed #CBD5E1;">${dynamicHtml}</div>` : ''}
+                ${dynamicHtml ? `<div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #CBD5E1;">${dynamicHtml}</div>` : ''}
               </div>
 
               <!-- 📝 廠商面試紀錄區塊 (省墨淺黃底) -->
-              <div style="background-color: #FFFBEB; border: 2px solid #D97706; border-radius: 10px; padding: 14px 16px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #FDE68A; padding-bottom: 8px; margin-bottom: 8px;">
-                  <span style="font-size: 16px; font-weight: 900; color: #B45309;">📝 廠商面試紀錄</span>
+              <div style="background-color: #FFFBEB; border: 2px solid #D97706; border-radius: 9px; padding: 12px 14px; box-sizing: border-box;">
+                <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #FDE68A; padding-bottom: 6px; margin-bottom: 6px; gap: 8px;">
+                  <span style="font-size: 15px; font-weight: 900; color: #B45309;">📝 廠商面試紀錄</span>
                   ${decisionBadgeHtml}
                 </div>
-                <div style="font-size: 13px; font-weight: 700; color: #78350F; margin-bottom: 4px;">面試紀錄：</div>
-                <div style="background-color: #FFFFFF; border: 1px solid #FCD34D; border-radius: 8px; padding: 10px 12px; color: #0F172A; font-size: 14px; line-height: 1.5; white-space: pre-wrap;">${notesDisplay}</div>
+                <div style="font-size: 12px; font-weight: 700; color: #78350F; margin-bottom: 4px;">面試紀錄：</div>
+                <div style="background-color: #FFFFFF; border: 1px solid #FCD34D; border-radius: 7px; padding: 8px 10px; color: #0F172A; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;">${notesDisplay}</div>
               </div>
 
             </div>
@@ -575,12 +577,12 @@ async function downloadAllResumesPdf() {
     const safeCompanyName = currentCompany.replace(/[\\/:*?"<>|]/g, '_');
     const pdfFileName = `${safeCompanyName}_面試履歷彙整_${dateFileStr}.pdf`;
 
-    // 設定 html2pdf 參數並自動生成下載 PDF
+    // 指定 windowWidth 與精準邊界，徹底解決右邊界裁切問題
     const opt = {
-      margin:       [8, 8, 8, 8],
+      margin:       [10, 10, 10, 10],
       filename:     pdfFileName,
       image:        { type: 'jpeg', quality: 0.96 },
-      html2canvas:  { scale: 2, useCORS: true, backgroundColor: '#FFFFFF' },
+      html2canvas:  { scale: 2, useCORS: true, backgroundColor: '#FFFFFF', windowWidth: 720, scrollX: 0, scrollY: 0 },
       jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
       pagebreak:    { mode: ['css', 'legacy'] }
     };
